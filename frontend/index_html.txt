@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpamGuard AI — Multi-Model Text Classifier</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-muted: #f0f2f5;
+      --border: #e2e6ec;
+      --text: #0f172a;
+      --text-muted: #526074;
+      --accent: #0f172a;
+      --accent-hover: #1e293b;
+      --spam: #dc2626;
+      --spam-bg: #fef2f2;
+      --spam-border: #fecaca;
+      --ham: #059669;
+      --ham-bg: #ecfdf5;
+      --ham-border: #a7f3d0;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --blue: #2563eb;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b0f17;
+      --surface: #131924;
+      --surface-muted: #1b2433;
+      --border: #263144;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #e2e8f0;
+      --accent-hover: #ffffff;
+      --spam: #f87171;
+      --spam-bg: rgba(239, 68, 68, 0.12);
+      --spam-border: rgba(248, 113, 113, 0.35);
+      --ham: #34d399;
+      --ham-bg: rgba(16, 185, 129, 0.12);
+      --ham-border: rgba(52, 211, 153, 0.35);
+      --warn: #fbbf24;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(251, 191, 36, 0.35);
+      --blue: #60a5fa;
+      --shadow: none;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container { max-width: 1060px; margin: 0 auto; padding: 20px 18px 48px; }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px; background: var(--accent);
+      color: var(--surface); display: grid; place-items: center; font-weight: 700; font-size: 16px;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12px; color: var(--text-muted); }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.live { background: var(--ham); }
+
+    .icon-btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    }
+    .icon-btn:hover { background: var(--surface-muted); }
+
+    nav.tabs {
+      display: flex; gap: 6px; margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: var(--text-muted); font-size: 14px; font-weight: 500;
+      cursor: pointer; transition: 0.15s;
+    }
+    .tab-btn:hover { background: var(--surface-muted); color: var(--text); }
+    .tab-btn.active {
+      background: var(--surface); color: var(--text); border-color: var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow);
+    }
+    .card-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    textarea, select, input[type="text"] {
+      width: 100%; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--bg); color: var(--text); padding: 12px; font-size: 14px;
+      font-family: inherit; outline: none; transition: border-color 0.15s;
+    }
+    textarea:focus, select:focus, input[type="text"]:focus { border-color: var(--blue); }
+    textarea { min-height: 140px; resize: vertical; }
+
+    .controls {
+      display: flex; gap: 10px; margin-top: 12px; align-items: center; flex-wrap: wrap;
+    }
+    .controls select { width: auto; flex: 1; min-width: 180px; padding: 9px 10px; }
+
+    .btn-primary {
+      background: var(--accent); color: var(--surface); border: none;
+      padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: opacity 0.15s;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--surface-muted); color: var(--text); border: 1px solid var(--border);
+      padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+
+    .samples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .chip {
+      font-size: 12px; padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface-muted); color: var(--text);
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--text-muted); }
+
+    .verdict-box {
+      border-radius: 10px; padding: 16px; border: 1px solid var(--border);
+      background: var(--surface-muted); margin-bottom: 14px;
+    }
+    .verdict-box.spam { background: var(--spam-bg); border-color: var(--spam-border); }
+    .verdict-box.ham { background: var(--ham-bg); border-color: var(--ham-border); }
+
+    .verdict-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .verdict-label { font-size: 20px; font-weight: 800; letter-spacing: 0.02em; }
+    .verdict-box.spam .verdict-label { color: var(--spam); }
+    .verdict-box.ham .verdict-label { color: var(--ham); }
+
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+    }
+    .badge.high { color: var(--spam); border-color: var(--spam-border); }
+    .badge.medium { color: var(--warn); border-color: var(--warn-border); }
+    .badge.low { color: var(--ham); border-color: var(--ham-border); }
+
+    .meter-track {
+      height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 10px 0 6px;
+    }
+    .meter-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .meter-fill.spam { background: var(--spam); }
+    .meter-fill.ham { background: var(--ham); }
+
+    .votes-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .vote-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    .kw-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .kw {
+      font-size: 12px; padding: 3px 8px; border-radius: 6px; font-weight: 500;
+      border: 1px solid var(--border);
+    }
+    .kw.spam { background: var(--spam-bg); color: var(--spam); border-color: var(--spam-border); }
+    .kw.ham { background: var(--ham-bg); color: var(--ham); border-color: var(--ham-border); }
+
+    .signal-list { list-style: none; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 13px; }
+    .signal-list li::before { content: "• "; color: var(--warn); font-weight: 700; }
+
+    .stats-row {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 720px) { .stats-row { grid-template-columns: repeat(2, 1fr); } }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px; box-shadow: var(--shadow);
+    }
+    .stat-label { font-size: 12px; color: var(--text-muted); }
+    .stat-value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+
+    .bar-row { display: grid; grid-template-columns: 120px 1fr 48px; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+    .bar-bg { height: 8px; background: var(--surface-muted); border-radius: 999px; overflow: hidden; }
+    .bar-fg { height: 100%; background: var(--blue); border-radius: 999px; }
+
+    .empty-state {
+      text-align: center; padding: 36px 16px; color: var(--text-muted); font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">SG</div>
+        <div>
+          <h1>SpamGuard AI</h1>
+          <p>Multi-Model SMS &amp; Text Spam Classifier · v2.0</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="status-pill" id="apiStatus">
+          <span class="dot" id="apiDot"></span>
+          <span id="apiText">Checking backend...</span>
+        </span>
+        <button class="icon-btn" id="themeToggle" title="Toggle theme">Theme</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="scanner">Scanner</button>
+      <button class="tab-btn" data-tab="batch">Batch Scan</button>
+      <button class="tab-btn" data-tab="models">Model Comparison</button>
+      <button class="tab-btn" data-tab="history">History</button>
+    </nav>
+
+    <!-- SCANNER TAB -->
+    <section class="panel active" id="tab-scanner">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <span>Analyze Message</span>
+            <span class="muted" id="charCount">0 chars</span>
+          </div>
+          <textarea id="messageInput" placeholder="Paste an SMS, WhatsApp, or email message to check if it is Spam or Ham..."></textarea>
+          <div class="controls">
+            <select id="modelSelect">
+              <option value="best">Best Model (SVC — Recommended)</option>
+              <option value="svc">Support Vector Classifier (SVC)</option>
+              <option value="complement_nb">Complement Naive Bayes</option>
+              <option value="multinomial_nb">Multinomial Naive Bayes</option>
+              <option value="random_forest">Random Forest Classifier</option>
+            </select>
+            <button class="btn-primary" id="analyzeBtn">Analyze</button>
+            <button class="btn-secondary" id="clearBtn">Clear</button>
+          </div>
+
+          <div style="margin-top: 14px;">
+            <span class="muted">Quick test presets:</span>
+            <div class="samples">
+              <button class="chip" data-sample="URGENT! Your bank account has been suspended. Verify your OTP immediately at http://secure-bank-login.xyz">Bank OTP Phishing</button>
+              <button class="chip" data-sample="JazzCash reward alert: You received Rs. 15,000 bonus. Send CNIC and PIN to claim.">JazzCash Scam</button>
+              <button class="chip" data-sample="Congratulations! You won a FREE $1,000 gift card! Click here to claim now before midnight.">Prize Lottery</button>
+              <button class="chip" data-sample="Hey, are we still meeting at the cafeteria at 4 pm to finalize the ML slides?">Normal Message</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Prediction Result</span>
+            <span class="muted" id="consensusBadge">—</span>
+          </div>
+          <div id="resultArea">
+            <div class="empty-state">
+              Enter a message or pick a preset to inspect verdict, confidence, risk flags, and 4-model votes.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BATCH TAB -->
+    <section class="panel" id="tab-batch">
+      <div class="card">
+        <div class="card-title">
+          <span>Batch Message Scanner</span>
+          <span class="muted">One message per line</span>
+        </div>
+        <textarea id="batchInput" placeholder="Paste multiple messages, one per line...&#10;Congratulations! You won Rs. 50,000 cash prize. Call now!&#10;See you in room 204 for the Python lab."></textarea>
+        <div class="controls">
+          <select id="batchModelSelect">
+            <option value="best">Best Model (SVC)</option>
+            <option value="complement_nb">Complement Naive Bayes</option>
+            <option value="multinomial_nb">Multinomial Naive Bayes</option>
+            <option value="random_forest">Random Forest</option>
+          </select>
+          <button class="btn-primary" id="batchBtn">Scan All</button>
+          <button class="btn-secondary" id="batchSampleBtn">Load Samples</button>
+        </div>
+        <div id="batchResults" style="margin-top: 16px;"></div>
+      </div>
+    </section>
+
+    <!-- MODELS TAB -->
+    <section class="panel" id="tab-models">
+      <div class="stats-row" id="datasetStats"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <span>Classifier Metrics (80/20 Split &amp; 5-Fold CV)</span>
+          </div>
+          <div style="overflow-x: auto;">
+            <table id="modelsTable">
+              <thead>
+                <tr>
+                  <th>Classifier</th>
+                  <th>Acc</th>
+                  <th>Prec</th>
+                  <th>Rec</th>
+                  <th>F1</th>
+                  <th>CV-F1</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Top Learned Spam Signals (TF-IDF)</span>
+            <span class="muted">Log-odds weight</span>
+          </div>
+          <div id="topTokensChart"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTORY TAB -->
+    <section class="panel" id="tab-history">
+      <div class="card">
+        <div class="card-title">
+          <span>Scan History</span>
+          <button class="btn-secondary" id="clearHistoryBtn">Clear History</button>
+        </div>
+        <div id="historyArea"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const FALLBACK_METADATA = {
+      project: "SpamGuard AI",
+      dataset_source: "builtin_starter_dataset",
+      total_samples: 120,
+      spam_samples: 60,
+      ham_samples: 60,
+      test_split_ratio: 0.2,
+      best_model: "svc",
+      best_model_name: "Support Vector Classifier (SVC)",
+      models: {
+        svc: { id: "svc", name: "Support Vector Classifier (SVC)", accuracy: 0.875, precision: 0.800, recall: 1.000, f1_score: 0.8889, cv_f1_mean: 0.9153, cv_f1_std: 0.0323 },
+        complement_nb: { id: "complement_nb", name: "Complement Naive Bayes", accuracy: 0.8333, precision: 0.7857, recall: 0.9167, f1_score: 0.8462, cv_f1_mean: 0.8873, cv_f1_std: 0.0417 },
+        multinomial_nb: { id: "multinomial_nb", name: "Multinomial Naive Bayes", accuracy: 0.8333, precision: 0.7857, recall: 0.9167, f1_score: 0.8462, cv_f1_mean: 0.8873, cv_f1_std: 0.0417 },
+        random_forest: { id: "random_forest", name: "Random Forest Classifier", accuracy: 0.8333, precision: 1.000, recall: 0.6667, f1_score: 0.800, cv_f1_mean: 0.8092, cv_f1_std: 0.0556 }
+      },
+      top_spam_tokens: [
+        { token: "moneytoken", weight: 2.000 },
+        { token: "urltoken", weight: 1.871 },
+        { token: "claim", weight: 1.321 },
+        { token: "click", weight: 1.283 },
+        { token: "immediately", weight: 1.279 },
+        { token: "phonetoken", weight: 1.125 },
+        { token: "account", weight: 1.102 },
+        { token: "won", weight: 1.078 },
+        { token: "card", weight: 1.061 },
+        { token: "prize", weight: 1.049 },
+        { token: "reward", weight: 0.943 },
+        { token: "urgent", weight: 0.935 }
+      ]
+    };
+
+    const API_BASE = window.location.protocol.startsWith("http") ? window.location.origin : "http://127.0.0.1:8000";
+    let apiLive = false;
+    let modelMetadata = FALLBACK_METADATA;
+    let historyItems = JSON.parse(localStorage.getItem("spamguard_history") || "[]");
+
+    // Theme
+    const themeToggle = document.getElementById("themeToggle");
+    if (localStorage.getItem("spamguard_theme") === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+    themeToggle.addEventListener("click", () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      if (isDark) {
+        document.documentElement.removeAttribute("data-theme");
+        localStorage.setItem("spamguard_theme", "light");
+      } else {
+        document.documentElement.setAttribute("data-theme", "dark");
+        localStorage.setItem("spamguard_theme", "dark");
+      }
+    });
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    // Character counter & presets
+    const messageInput = document.getElementById("messageInput");
+    messageInput.addEventListener("input", () => {
+      document.getElementById("charCount").textContent = `${messageInput.value.length} chars`;
+    });
+    document.querySelectorAll(".chip[data-sample]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        messageInput.value = chip.dataset.sample;
+        document.getElementById("charCount").textContent = `${messageInput.value.length} chars`;
+        runSinglePrediction();
+      });
+    });
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      messageInput.value = "";
+      document.getElementById("charCount").textContent = "0 chars";
+      document.getElementById("consensusBadge").textContent = "—";
+      document.getElementById("resultArea").innerHTML = `<div class="empty-state">Enter a message or pick a preset to inspect verdict, confidence, risk flags, and 4-model votes.</div>`;
+    });
+
+    // Local heuristic fallback when FastAPI server is offline (Canvas preview)
+    const SPAM_WEIGHTS = {
+      urltoken: 1.87, moneytoken: 2.0, phonetoken: 1.12, claim: 1.32, click: 1.28,
+      immediately: 1.28, account: 1.10, won: 1.08, card: 1.06, prize: 1.05,
+      reward: 0.94, urgent: 0.94, credit: 0.92, free: 0.92, pay: 0.92, win: 0.90,
+      congratulations: 0.85, approved: 0.84, instant: 0.84, cash: 0.84, verify: 0.83,
+      otp: 1.2, pin: 1.0, cnic: 1.1, password: 0.95, suspended: 1.2, blocked: 1.1,
+      lottery: 1.3, gift: 0.82, bonus: 0.80, kyc: 1.0, loan: 0.95, expire: 0.85
+    };
+    const HAM_WORDS = new Set(["meeting", "coffee", "cafeteria", "slides", "project", "dinner", "lecture", "quiz", "tomorrow", "home", "lab", "class", "hey", "thanks", "sorry", "campus", "github", "python", "room"]);
+
+    function localPredict(text, modelChoice) {
+      const lower = text.toLowerCase();
+      const normalized = lower
+        .replace(/https?:\/\/\S+|www\.\S+/g, " urltoken ")
+        .replace(/([$£€]\s?\d[\d,]*(?:\.\d+)?|\brs\.?\s?\d[\d,]*)/gi, " moneytoken ")
+        .replace(/\b(?:\+?\d[\d\-\s]{6,}\d)\b/g, " phonetoken ")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ").trim();
+
+      const tokens = normalized.split(" ").filter(Boolean);
+      const uniqueTokens = [...new Set(tokens)];
+      let score = -0.35;
+      const keywords = [];
+
+      uniqueTokens.forEach(tok => {
+        if (SPAM_WEIGHTS[tok]) {
+          score += SPAM_WEIGHTS[tok] * 0.72;
+          keywords.push({ token: tok, impact: SPAM_WEIGHTS[tok], direction: "spam" });
+        } else if (HAM_WORDS.has(tok)) {
+          score -= 0.55;
+          keywords.push({ token: tok, impact: 0.55, direction: "ham" });
+        }
+      });
+
+      const baseProb = 1 / (1 + Math.exp(-score));
+      const offsets = { svc: 0.04, complement_nb: 0.01, multinomial_nb: 0.0, random_forest: -0.06 };
+      const votes = Object.keys(FALLBACK_METADATA.models).map(id => {
+        const p = Math.min(0.99, Math.max(0.01, baseProb + (baseProb > 0.5 ? offsets[id] : -offsets[id])));
+        return { id, name: FALLBACK_METADATA.models[id].name, label: p >= 0.5 ? "spam" : "ham", spam_probability: Number(p.toFixed(4)) };
+      });
+
+      const chosenId = modelChoice === "best" ? "svc" : modelChoice;
+      const chosen = votes.find(v => v.id === chosenId) || votes[0];
+      const signals = [];
+      if (/https?:\/\/|www\./i.test(text)) signals.push("Contains external link / URL");
+      if (/[$£€]\s?\d|\brs\.?\s?\d/i.test(text)) signals.push("Mentions monetary amount or prize");
+      if (/\b(?:\+?\d[\d\-\s]{6,}\d)\b/.test(text)) signals.push("Includes phone number / callback prompt");
+      if (/urgent|immediately|suspended|blocked|expire/i.test(text)) signals.push("Urgency or threat language");
+      if (/otp|pin|cnic|password|kyc|verify/i.test(text)) signals.push("Requests sensitive account/KYC details");
+      if (/free|winner|won|claim|lottery|gift|bonus|reward/i.test(text)) signals.push("Prize / reward lure phrasing");
+
+      const prob = chosen.spam_probability;
+      const label = chosen.label;
+      return {
+        message: text,
+        cleaned_message: normalized,
+        selected_model: chosen.id,
+        selected_model_name: chosen.name,
+        label,
+        is_spam: label === "spam",
+        confidence: Number((label === "spam" ? prob : 1 - prob).toFixed(4)),
+        spam_probability: prob,
+        risk_level: prob >= 0.72 ? "High" : prob >= 0.40 ? "Medium" : "Low",
+        risk_signals: signals,
+        top_keywords: keywords.sort((a, b) => b.impact - a.impact).slice(0, 8),
+        model_votes: votes,
+        consensus_spam_count: votes.filter(v => v.label === "spam").length,
+        consensus_total_models: votes.length
+      };
+    }
+
+    async function checkBackend() {
+      try {
+        const res = await fetch(`${API_BASE}/api/health`, { signal: AbortSignal.timeout(1800) });
+        if (res.ok) {
+          apiLive = true;
+          document.getElementById("apiDot").classList.add("live");
+          document.getElementById("apiText").textContent = "FastAPI Live";
+          const mRes = await fetch(`${API_BASE}/api/models`);
+          if (mRes.ok) modelMetadata = await mRes.json();
+        } else {
+          setPreviewStatus();
+        }
+      } catch {
+        setPreviewStatus();
+      }
+      renderModelsDashboard();
+      renderHistory();
+    }
+
+    function setPreviewStatus() {
+      apiLive = false;
+      document.getElementById("apiDot").classList.remove("live");
+      document.getElementById("apiText").textContent = "Preview Mode (Offline)";
+    }
+
+    async function runSinglePrediction() {
+      const text = messageInput.value.trim();
+      const model = document.getElementById("modelSelect").value;
+      if (!text) return;
+
+      const btn = document.getElementById("analyzeBtn");
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+
+      let data;
+      try {
+        if (apiLive) {
+          const res = await fetch(`${API_BASE}/api/predict`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: text, model })
+          });
+          if (!res.ok) throw new Error("API error");
+          data = await res.json();
+        } else {
+          data = localPredict(text, model);
+        }
+        renderResult(data);
+        addHistory(data);
+      } catch {
+        data = localPredict(text, model);
+        renderResult(data);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analyze";
+      }
+    }
+
+    document.getElementById("analyzeBtn").addEventListener("click", runSinglePrediction);
+
+    function renderResult(d) {
+      const riskClass = d.risk_level.toLowerCase();
+      const confPct = (d.confidence * 100).toFixed(1);
+      const spamPct = (d.spam_probability * 100).toFixed(1);
+      document.getElementById("consensusBadge").textContent =
+        `${d.consensus_spam_count}/${d.consensus_total_models} models flag spam`;
+
+      const votesHtml = d.model_votes.map(v => `
+        <div class="vote-row">
+          <span>${v.name}</span>
+          <span>
+            <strong style="color: ${v.label === 'spam' ? 'var(--spam)' : 'var(--ham)'}; text-transform: uppercase;">${v.label}</strong>
+            <span class="muted mono" style="margin-left: 6px;">${(v.spam_probability * 100).toFixed(1)}%</span>
+          </span>
+        </div>
+      `).join("");
+
+      const kwHtml = d.top_keywords.length
+        ? d.top_keywords.map(k => `<span class="kw ${k.direction}">${k.token}</span>`).join("")
+        : `<span class="muted">No strong vocabulary signals found.</span>`;
+
+      const sigHtml = d.risk_signals.length
+        ? `<ul class="signal-list">${d.risk_signals.map(s => `<li>${s}</li>`).join("")}</ul>`
+        : `<span class="muted">No structural phishing patterns detected.</span>`;
+
+      document.getElementById("resultArea").innerHTML = `
+        <div class="verdict-box ${d.label}">
+          <div class="verdict-header">
+            <span class="verdict-label">${d.is_spam ? "SPAM DETECTED" : "SAFE (HAM)"}</span>
+            <span class="badge ${riskClass}">${d.risk_level} Risk</span>
+          </div>
+          <div class="meter-track">
+            <div class="meter-fill ${d.label}" style="width: ${confPct}%;"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span class="muted">${d.selected_model_name}</span>
+            <span class="mono"><strong>${confPct}%</strong> confidence · Spam prob: ${spamPct}%</span>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 12px;">
+          <div class="muted" style="font-weight:600;">Structural Risk Signals</div>
+          ${sigHtml}
+        </div>
+
+        <div style="margin-bottom: 12px;">
+          <div class="muted" style="font-weight:600;">Key Trigger Words</div>
+          <div class="kw-list">${kwHtml}</div>
+        </div>
+
+        <div>
+          <div class="muted" style="font-weight:600;">Multi-Model Consensus</div>
+          <div class="votes-list">${votesHtml}</div>
+        </div>
+      `;
+    }
+
+    // Batch Scanner
+    document.getElementById("batchSampleBtn").addEventListener("click", () => {
+      document.getElementById("batchInput").value = [
+        "Congratulations! You won a FREE iPhone 15 Pro! Click http://free-phone-win.com",
+        "Hey, did you push the updated FastAPI code to GitHub?",
+        "URGENT KYC alert: Share your 6-digit OTP immediately or your SIM will be blocked.",
+        "Meeting moved to 3:00 PM in room 204. Bring the slides."
+      ].join("\n");
+    });
+
+    document.getElementById("batchBtn").addEventListener("click", async () => {
+      const lines = document.getElementById("batchInput").value.split("\n").map(l => l.trim()).filter(Boolean);
+      const model = document.getElementById("batchModelSelect").value;
+      if (!lines.length) return;
+
+      let items;
+      if (apiLive) {
+        const res = await fetch(`${API_BASE}/api/predict/batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: lines, model })
+        });
+        const data = await res.json();
+        items = data.results;
+      } else {
+        items = lines.map(l => localPredict(l, model));
+      }
+
+      const spamCount = items.filter(i => i.is_spam).length;
+      const rows = items.map(i => `
+        <tr>
+          <td style="max-width:440px;">${escapeHtml(i.message)}</td>
+          <td><strong style="color:${i.is_spam ? 'var(--spam)' : 'var(--ham)'}; text-transform:uppercase;">${i.label}</strong></td>
+          <td class="mono">${(i.spam_probability * 100).toFixed(1)}%</td>
+          <td><span class="badge ${i.risk_level.toLowerCase()}">${i.risk_level}</span></td>
+        </tr>
+      `).join("");
+
+      document.getElementById("batchResults").innerHTML = `
+        <div class="muted" style="margin-bottom:8px;">Scanned <strong>${items.length}</strong> messages · <span style="color:var(--spam);">${spamCount} Spam</span> · <span style="color:var(--ham);">${items.length - spamCount} Ham</span></div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Message</th><th>Label</th><th>Spam Prob</th><th>Risk</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+    });
+
+    // Models Dashboard
+    function renderModelsDashboard() {
+      const m = modelMetadata;
+      document.getElementById("datasetStats").innerHTML = `
+        <div class="stat-card"><div class="stat-label">Total Samples</div><div class="stat-value mono">${m.total_samples}</div></div>
+        <div class="stat-card"><div class="stat-label">Spam / Ham Split</div><div class="stat-value mono">${m.spam_samples} / ${m.ham_samples}</div></div>
+        <div class="stat-card"><div class="stat-label">Best Model</div><div class="stat-value" style="font-size:16px;">${m.best_model.toUpperCase()}</div></div>
+        <div class="stat-card"><div class="stat-label">Best 5-Fold CV F1</div><div class="stat-value mono">${(m.models[m.best_model].cv_f1_mean * 100).toFixed(1)}%</div></div>
+      `;
+
+      const tbody = document.querySelector("#modelsTable tbody");
+      tbody.innerHTML = Object.values(m.models).map(row => `
+        <tr>
+          <td><strong>${row.name}</strong>${row.id === m.best_model ? ' <span class="badge low">Best</span>' : ''}</td>
+          <td class="mono">${(row.accuracy * 100).toFixed(1)}%</td>
+          <td class="mono">${(row.precision * 100).toFixed(1)}%</td>
+          <td class="mono">${(row.recall * 100).toFixed(1)}%</td>
+          <td class="mono">${(row.f1_score * 100).toFixed(1)}%</td>
+          <td class="mono">${(row.cv_f1_mean * 100).toFixed(1)}%</td>
+        </tr>
+      `).join("");
+
+      const tokens = (m.top_spam_tokens || []).slice(0, 10);
+      const maxW = tokens.length ? tokens[0].weight : 1;
+      document.getElementById("topTokensChart").innerHTML = tokens.map(t => `
+        <div class="bar-row">
+          <span class="mono">${t.token}</span>
+          <div class="bar-bg"><div class="bar-fg" style="width:${(t.weight / maxW * 100).toFixed(1)}%;"></div></div>
+          <span class="mono muted">${t.weight.toFixed(2)}</span>
+        </div>
+      `).join("");
+    }
+
+    // History
+    function addHistory(item) {
+      historyItems.unshift({
+        message: item.message,
+        label: item.label,
+        spam_probability: item.spam_probability,
+        model: item.selected_model_name,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      });
+      historyItems = historyItems.slice(0, 25);
+      localStorage.setItem("spamguard_history", JSON.stringify(historyItems));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const area = document.getElementById("historyArea");
+      if (!historyItems.length) {
+        area.innerHTML = `<div class="empty-state">No scans recorded yet.</div>`;
+        return;
+      }
+      area.innerHTML = `
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Time</th><th>Message</th><th>Result</th><th>Spam Prob</th><th>Model</th></tr></thead>
+            <tbody>
+              ${historyItems.map(h => `
+                <tr>
+                  <td class="muted mono">${h.time}</td>
+                  <td style="max-width:360px;">${escapeHtml(h.message)}</td>
+                  <td><strong style="color:${h.label === 'spam' ? 'var(--spam)' : 'var(--ham)'}; text-transform:uppercase;">${h.label}</strong></td>
+                  <td class="mono">${(h.spam_probability * 100).toFixed(1)}%</td>
+                  <td class="muted">${h.model}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+      historyItems = [];
+      localStorage.removeItem("spamguard_history");
+      renderHistory();
+    });
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    checkBackend();
+  </script>
+</body>
+</html>
